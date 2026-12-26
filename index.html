@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Her gün biraz</title>
+<meta name="claude:search" content="Spora yeni başlayanlar için Türkçe, sade ev egzersizi uygulaması. Büyük yazılar, 3D kadın modelle gösterilen 22 hafif hareket, sesli yönlendirme, yürüyüş kaydı ve haftalık takip var. Turkuaz sahneli, telefon için tasarlandı. Beginner home workout, gentle exercise app.">
+<meta name="description" content="Evde, günde yaklaşık 10 dakika. Yeni başlayanlar için hafif hareketler.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#2fb5b0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Her gün biraz">
+<meta property="og:title" content="Her gün biraz">
+<meta property="og:description" content="Evde, günde yaklaşık 10 dakika. Yeni başlayanlar için hafif hareketler.">
+<meta property="og:image" content="https://gkhnbaba11.github.io/her-gun-biraz/kapak.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+@font-face{font-family:Rubik;src:url(rubik-latin.woff2) format("woff2");font-weight:300 900;font-display:swap}
+@font-face{font-family:Rubik;src:url(rubik-latin-ext.woff2) format("woff2");font-weight:300 900;font-display:swap;unicode-range:U+0100-02BA,U+1E00-1E9F,U+20A0-20C0}
+:root{color-scheme:light;--bg:#fff;--ink:#10292b;--dim:#4b6264;--soft:#e9f5f4;--line:#cfe3e1;--stage:#2fb5b0;--red:#b01e42}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0e1e20;--ink:#f0f7f6;--dim:#a9c1c0;--soft:#1a3033;--line:#2c4649;--red:#c42b51}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0e1e20;--ink:#f0f7f6;--dim:#a9c1c0;--soft:#1a3033;--line:#2c4649;--red:#c42b51}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:19px/1.45 Rubik,system-ui,sans-serif;-webkit-text-size-adjust:100%}
+h1,h2,p{margin:0}h1{font-size:34px;line-height:1.1;font-weight:700}h2{font-size:25px;line-height:1.15;font-weight:700}
+button{font:inherit;font-weight:600;color:inherit;background:var(--soft);border:0;border-radius:16px;min-height:56px;padding:10px 18px;cursor:pointer}
+button.go{background:var(--red);color:#fff;width:100%;min-height:68px;font-size:24px}
+:focus-visible{outline:4px solid var(--ink);outline-offset:2px}
+.wrap{max-width:640px;margin:auto;padding:20px 18px}.dim{color:var(--dim)}
+.stage{position:relative;background:var(--stage);color:#10292b;height:42vh;min-height:250px;overflow:hidden}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:pan-y}
+.load{position:absolute;inset:auto 0 0;padding:14px;text-align:center;font-weight:500}
+section{padding:24px 0;border-bottom:1px solid var(--line)}section:last-child{border:0}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.dots{display:flex;gap:12px;margin:14px 0 8px}.dots i{width:52px;height:52px;border-radius:50%;border:3px solid var(--stage);display:grid;place-items:center;font-style:normal;font-size:26px;font-weight:700}.dots i.on{background:var(--stage);color:#10292b}
+.track{height:18px;border-radius:9px;background:var(--soft);overflow:hidden;margin:12px 0 8px}.track i{display:block;height:100%;background:var(--stage)}
+.btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}.btns button{flex:1 1 90px}
+.day{display:flex;width:100%;justify-content:space-between;align-items:center;gap:12px;text-align:start;margin-top:10px}.day small{font-size:17px;font-weight:400;color:var(--dim);flex:none}.day[aria-pressed=true]{background:var(--stage);color:#10292b}.day[aria-pressed=true] small{color:inherit}
+</style>
+<main id="home">
+ <div class="stage" id="s-home"></div>
+ <div class="wrap">
+  <h1 id="d-name"></h1><p class="dim" id="d-sum" style="margin:8px 0 18px"></p><button class="go" id="start">Başla</button>
+  <section><h2>Bu hafta</h2><div class="dots" id="dots" role="img"></div><p id="week"></p></section>
+  <section><h2>Yürüyüş</h2><div class="track"><i id="w-bar"></i></div><p id="w-sum"></p><div class="btns"><button data-walk="10">+10 dk</button><button data-walk="20">+20 dk</button><button data-walk="30">+30 dk</button></div><button id="w-undo" hidden style="margin-top:10px;width:100%">Son yürüyüşü geri al</button></section>
+  <section><h2>Başka bir gün seç</h2><div id="days"></div></section>
+  <section><h2>Zorluk</h2><p class="dim" id="lvl" style="margin-top:8px"></p><div class="btns"><button id="easier">Kolaylaştır</button><button id="harder">Zorlaştır</button></div></section>
+  <section><button id="read" style="width:100%">Başlamadan önce oku</button><p class="dim" style="font-size:16px;margin-top:16px">Kayıtlar yalnızca bu telefonda durur. Genel bilgidir, tıbbi tavsiye değildir. 3D hareketler: TalktoFit 3D Exercises ve gym3d, MIT lisansı (<a href="licenses.txt" style="color:inherit">metin</a>).</p></section>
+ </div>
+</main>
+
+<style>
+.full{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;z-index:5}
+.full .body{flex:1;overflow-y:auto}.full .body .wrap{padding-top:16px}
+.dose{font-size:44px;line-height:1.05;font-weight:700;margin:4px 0 12px}
+.tip{background:var(--soft);border-radius:16px;padding:14px 16px;margin-top:14px}
+.foot{padding:12px 18px max(12px,env(safe-area-inset-bottom,0px));border-top:1px solid var(--line)}.foot .btns{margin-top:10px}.foot .btns button{min-height:52px;padding:8px}
+.prog{height:10px;background:var(--soft)}.prog i{display:block;height:100%;background:var(--red)}
+.head{position:absolute;inset:12px 14px auto;display:flex;justify-content:space-between;z-index:2;pointer-events:none}.head button{pointer-events:auto;background:#10292b;color:#fff;min-height:48px;padding:6px 16px}
+</style>
+<div class="full" id="flow" hidden>
+ <div class="prog"><i id="f-prog"></i></div>
+ <div class="stage" id="s-flow" style="height:38vh;min-height:210px"><div class="head"><button id="f-close">Kapat</button><button id="f-voice" aria-pressed="true"></button></div></div>
+ <div class="body"><div class="wrap"><p class="dim" id="f-pos"></p><h2 id="f-name"></h2><p class="dose" id="f-dose" role="timer"></p><p id="f-cue"></p><p class="tip" id="f-easy"></p></div></div>
+ <div class="foot"><button class="go" id="f-go"></button><div class="btns"><button id="f-back">Geri</button><button id="f-skip">Bunu geç</button></div></div>
+</div>
+
+<div class="full" id="end" hidden><div class="body"><div class="wrap" style="padding-top:12vh">
+ <div id="e-ask"><h1>Eline sağlık!</h1><p style="margin:12px 0 22px">Bugünkü hareketler nasıl geldi? Bir sonrakini buna göre ayarlayacağım.</p><div style="display:grid;gap:12px"><button class="go" style="background:var(--stage);color:#10292b" data-felt="1">Kolaydı</button><button class="go" style="background:var(--stage);color:#10292b" data-felt="0">İyiydi</button><button class="go" style="background:var(--stage);color:#10292b" data-felt="-1">Zordu</button></div></div>
+ <div id="e-done" hidden><h1>Kaydettim</h1><p id="e-text" style="margin:12px 0 22px"></p><button id="e-share" style="width:100%;margin-bottom:12px" hidden>Bir yakınına haber ver</button><button class="go" id="e-home">Ana sayfaya dön</button></div>
+</div></div></div>
+
+<div class="full" id="safe" hidden style="z-index:9"><div class="body"><div class="wrap">
+ <h1>Başlamadan önce</h1>
+ <p style="margin-top:14px">Şunlardan biri varsa önce doktoruna sor:</p>
+ <ul style="padding-inline-start:24px;margin:8px 0 18px"><li>Kalp hastalığı, yüksek tansiyon ya da şeker hastalığı</li><li>Göğüs ağrısı, baş dönmesi, bayılma, çabuk nefes darlığı</li><li>Kemik erimesi, yakın zamanda ameliyat ya da kırık</li><li>Diz, bel, omuz ya da boyunda geçmeyen ağrı</li></ul>
+ <h2>Yaparken</h2>
+ <ul style="padding-inline-start:24px;margin:8px 0 18px"><li>Konuşabilecek kadar rahat bir tempoda yap.</li><li>Nefesini tutma.</li><li>Kaymayan zemin, sabit sandalye ve basamak kullan.</li><li>Hafif kas yorgunluğu olur. Keskin ağrı ya da baş dönmesi olursa dur.</li><li><b>Göğsünde ağrı ya da baskı, bayılma ya da geçmeyen nefes darlığı olursa hemen acil yardım ara.</b></li></ul>
+</div></div><div class="foot"><button class="go" id="safe-ok">Okudum, anladım</button></div></div>
+<script src="app.js"></script>
+</body>
+</html>

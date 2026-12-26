@@ -1,0 +1,31 @@
+// u: r tekrar, t tekrar (her taraf), s saniye, q saniye (her taraf). n: başlangıç miktarı. easy: zor gelirse ne yapılır.
+export const MOVES = {
+  'seated-shoulder-rolls-scapular-retraction': { name: 'Omuz çevirme', u: 'r', n: 8, cue: 'Sandalyede dik otur. Omuzlarını yavaşça geriye çevir, kürek kemiklerini birbirine yaklaştır.' },
+  'cat-camel': { name: 'Kedi esnemesi', u: 'r', n: 6, cue: 'Ellerin ve dizlerin yerde. Sırtını yavaşça yuvarla, sonra yavaşça aç.', easy: 'Dizin acırsa altına katlanmış havlu koy.' },
+  'arm-circles-front-back': { name: 'Kol çevirme', u: 's', n: 20, cue: 'Kollarını yana aç, küçük daireler çiz. Yarısında yön değiştir.' },
+  'heel-and-toe-walks': { name: 'Topuk ve parmak ucu yürüyüşü', u: 's', n: 20, cue: 'Önce topuklarının, sonra parmak uçlarının üstünde küçük adımlarla yürü.', easy: 'Dengen için bir elini duvarda gezdir.' },
+  'bodyweight-box-squat': { name: 'Sandalyeye otur kalk', u: 'r', n: 6, cue: 'Sandalyeyi duvara daya. Kalçanı geriye verip yavaşça otur, topuklarından iterek kalk. Dizlerin içe çökmesin.', easy: 'Ellerinle dizlerinden ya da kolçaktan destek al.' },
+  'glute-bridge': { name: 'Kalça köprüsü', u: 'r', n: 8, cue: 'Sırtüstü yat, dizlerin bükük. Topuklarından iterek kalçanı kaldır, üstte bir an sık, yavaş indir.', easy: 'Daha az kaldırman yeterli.' },
+  'bodyweight-hip-abduction': { name: 'Yan yatıp bacak kaldırma', u: 't', n: 6, cue: 'Yan yat, alttaki kolun başının altında. Üstteki bacağını düz kaldır, yavaş indir. Kalçan geriye dönmesin.', easy: 'Alttaki dizini bük, bacağı daha az kaldır.' },
+  'single-leg-balance': { name: 'Tek ayak denge', u: 'q', n: 10, cue: 'Tezgâhın yanında dur. Bir ayağını kaldır, dik dur ve karşıya bak.', easy: 'Tezgâha iki elinle tutun.' },
+  'incline-push-up': { name: 'Tezgâhta şınav', u: 'r', n: 5, cue: 'Ellerini sağlam mutfak tezgâhına koy, vücudun düz. Göğsünü tezgâha yaklaştır, sonra it.', easy: 'Ayakta duvara yaslanarak yap. Ne kadar dik durursan o kadar kolay.' },
+  'backpack-row': { name: 'Çanta çekiş', u: 'r', n: 8, cue: 'Hafif dolu bir sırt çantasını iki elinle tut. Kalçadan eğil, sırtın düz. Çantayı karnına çek, yavaş indir.', easy: 'Çantayı boşalt ya da çantasız yap.' },
+  'bird-dog': { name: 'Karşı kol, karşı bacak', u: 't', n: 4, cue: 'Eller ve dizler yerde. Sağ kolunla sol bacağını uzat, bir an bekle, değiştir. Belin çukurlaşmasın.', easy: 'Yalnızca bacağını uzat, ellerin yerde kalsın.' },
+  'hip-hinge-drill': { name: 'Kalçadan eğilme', u: 'r', n: 8, cue: 'Dizlerin hafif bükük, sırtın düz. Arkandaki çekmeceyi kalçanla kapatır gibi kalçanı geriye it, sonra dikel.', easy: 'Daha az eğil.' },
+  'bodyweight-step-up': { name: 'Basamağa çıkış', u: 't', n: 5, cue: 'Alçak ve sabit bir basamak kullan, korkuluğa tutun. Ayağının tamamını bas, it ve kalk, yavaş in.', easy: 'Bunun yerine tutunarak olduğun yerde dizlerini sırayla kaldır.' },
+  'quadruped-bent-knee-hip-extension': { name: 'Dizüstü topuk kaldırma', u: 't', n: 6, cue: 'Eller ve dizler yerde. Dizin bükükken topuğunu tavana doğru kaldır. Belin oynamasın.', easy: 'Topuğunu daha az kaldır.' },
+  'dead-bug': { name: 'Sırtüstü kol bacak uzatma', u: 't', n: 4, cue: 'Sırtüstü yat, kollar ve dizler yukarıda. Karşı kol ve bacağını yavaşça uzat. Belin yerden kalkmasın.', easy: 'Yalnızca topuğunu yere değdirip geri getir.' },
+  'half-kneeling-hip-flexor-rock': { name: 'Kalça önü esnetme', u: 't', n: 5, cue: 'Bir dizin yerde, altında havlu. Gövden dikken yavaşça öne kay ve geri gel.', easy: 'Yanına sandalye koyup tutun.' },
+  'seated-thoracic-extension-chest-opener': { name: 'Göğüs açma', u: 'r', n: 6, cue: 'Dik otur, ellerin başının arkasında. Göğsünü yavaşça tavana doğru aç, geri gel.', easy: 'Ellerini omuzlarına koy.' },
+  'standing-wall-shoulder-opening-stretch': { name: 'Duvarda omuz açma', u: 'q', n: 15, cue: 'Avucunu omuz hizasında duvara koy. Göğsünü yavaşça duvardan uzağa çevir.', easy: 'Elini daha aşağıya koy.' },
+  'seated-lateral-neck-flexion-hold': { name: 'Boyun esnetme', u: 'q', n: 15, cue: 'Dik otur. Kulağını yavaşça omzuna yaklaştır. Elinle bastırma, omzunu kaldırma.' },
+  'open-book-rotation': { name: 'Yan yatıp kol açma', u: 't', n: 4, cue: 'Yan yat, dizlerin bükük ve bitişik. Üstteki kolunu kitap açar gibi arkaya aç, gözünle takip et.', easy: 'Kolun rahat ettiği yerde dur.' },
+  'adductor-groin-stretch': { name: 'İç bacak esnetme', u: 't', n: 4, cue: 'Ayaklarını geniş aç. Ağırlığını yavaşça bir yana ver, diğer bacağın düz kalsın.', easy: 'Sandalyenin arkasına tutun.' },
+  'seated-ankle-circles': { name: 'Ayak bileği çevirme', u: 'q', n: 15, cue: 'Otur, bir ayağını kaldır. Bileğinle yavaş daireler çiz.' },
+}
+export const DAYS = [
+  { name: 'Bacak ve kalça', warm: ['seated-shoulder-rolls-scapular-retraction', 'cat-camel'], main: ['bodyweight-box-squat', 'glute-bridge', 'bodyweight-hip-abduction', 'single-leg-balance'], cool: ['half-kneeling-hip-flexor-rock', 'seated-thoracic-extension-chest-opener'] },
+  { name: 'Kollar ve duruş', warm: ['arm-circles-front-back', 'cat-camel'], main: ['incline-push-up', 'backpack-row', 'bird-dog', 'heel-and-toe-walks'], cool: ['standing-wall-shoulder-opening-stretch', 'seated-lateral-neck-flexion-hold'] },
+  { name: 'Bütün vücut', warm: ['seated-shoulder-rolls-scapular-retraction', 'heel-and-toe-walks'], main: ['hip-hinge-drill', 'bodyweight-step-up', 'quadruped-bent-knee-hip-extension', 'dead-bug'], cool: ['open-book-rotation', 'adductor-groin-stretch'] },
+  { name: 'Hafif esneme', easy: true, warm: [], main: [], cool: ['seated-shoulder-rolls-scapular-retraction', 'seated-lateral-neck-flexion-hold', 'seated-thoracic-extension-chest-opener', 'cat-camel', 'open-book-rotation', 'seated-ankle-circles'] },
+]
