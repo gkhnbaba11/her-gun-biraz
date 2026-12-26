@@ -88,6 +88,8 @@ export class ExercisePlayer {
   /** Turn slowly from side to side, until the person turns the body. */
   sway = true
   speed = 1
+  /** The dressed figure is never shown close up at the hips. */
+  modest = false
 
   constructor(
     readonly canvas: HTMLCanvasElement,
@@ -161,18 +163,18 @@ export class ExercisePlayer {
     const group = new THREE.Group()
     const body = new THREE.BufferGeometry()
     const count = skin.weld.length
-    for (const [name, size] of [['position', 3], ['normal', 3], ['paint', 1], ['wear', 2]] as const) {
+    for (const [name, size] of [['position', 3], ['normal', 3], ['paint', 1], ['wear', 3]] as const) {
       body.setAttribute(name, new THREE.BufferAttribute(new Float32Array(count * size), size))
     }
     // Clothes are drawn on the skin, by the height of each point on the standing body.
     const wear = body.getAttribute('wear') as THREE.BufferAttribute
     const tall = sex === 'female' ? 1.71 : 1.82
-    skin.weld.forEach((id, i) => wear.setXY(i, Math.abs(skin.rest[3 * id]) / tall, skin.rest[3 * id + 1] / tall))
+    skin.weld.forEach((id, i) => wear.setXYZ(i, sex === 'female' ? skin.arms[id] : Math.abs(skin.bare[3 * id]) / tall, (sex === 'female' ? skin.rest : skin.bare)[3 * id + 1] / tall, skin.bare[3 * id + 2] / tall))
     body.setAttribute('uv', new THREE.BufferAttribute(bones.array('uv', Uint16Array), 2, true))
     body.setIndex(new THREE.BufferAttribute(skin.indices, 1))
     const figure = new THREE.Mesh(body, this.skinMaterial(texture))
     // Lower and upper edge of the shorts or tights, then of the top, as shares of the height.
-    if (sex === 'female') this.paint.cut.value.set(0.19, 0.592, 0.592, 0.835)
+    if (sex === 'female') this.paint.cut.value.set(0.062, 0.489, 0.489, 0.842)
     else this.paint.cut.value.set(0.386, 0.571, 2, 2)
     figure.frustumCulled = false
     group.add(figure)
@@ -211,6 +213,7 @@ export class ExercisePlayer {
     this.muscle = 0
     this.opacity = opacity.map((o) => 0.8 * o)
     this.home = this.view(clip.header.camera)
+    this.modest = sex === 'female'
     this.sway = !still()
     this.angle = this.swing = 0
     this.look(this.home)
@@ -282,7 +285,8 @@ export class ExercisePlayer {
     if (place) {
       this.angle = 0
       this.swing = 0
-      const guide = mistake && this.loaded.skin.clip.header.guides?.[mistake.id]
+      const near = !(this.modest && /hips/.test(mistake?.region ?? ''))
+      const guide = mistake && near && this.loaded.skin.clip.header.guides?.[mistake.id]
       const view = guide ? this.view(guide) : this.home
       if (view) this.go(view)
     }
@@ -343,30 +347,36 @@ export class ExercisePlayer {
     material.onBeforeCompile = (shader) => {
       for (const [name, uniform] of Object.entries(this.paint)) shader.uniforms['paint_' + name] = uniform
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float paint;\nattribute vec2 wear;\nvarying float vPaint;\nvarying vec2 vWear;')
+        .replace('#include <common>', '#include <common>\nattribute float paint;\nattribute vec3 wear;\nvarying float vPaint;\nvarying vec3 vWear;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPaint = paint;\nvWear = wear;')
       shader.fragmentShader = shader.fragmentShader
         .replace(
           '#include <common>',
-          '#include <common>\nvarying float vPaint;\nvarying vec2 vWear;\nuniform vec4 paint_cut;\nuniform vec3 paint_tint;\nuniform float paint_bias, paint_gain, paint_most;',
+          '#include <common>\nvarying float vPaint;\nvarying vec3 vWear;\nuniform vec4 paint_cut;\nuniform vec3 paint_tint;\nuniform float paint_bias, paint_gain, paint_most;',
         )
         .replace(
           '#include <map_fragment>',
           `#include <map_fragment>
           float grain = dot(diffuseColor.rgb, vec3(0.33));
           float side = vWear.x, tall = vWear.y;
-          float shorts = smoothstep(paint_cut.x, paint_cut.x + 0.003, tall) * (1.0 - smoothstep(paint_cut.y, paint_cut.y + 0.003, tall)) * step(side, paint_cut.z < 1.0 ? 0.122 : 0.142);
-          float hem = max(smoothstep(0.007, 0.0, abs(tall - paint_cut.x - 0.006)), smoothstep(0.010, 0.0, abs(tall - paint_cut.y + 0.009)));
-          diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.065, 0.095, 0.115), vec3(0.17, 0.22, 0.25), hem) * (0.75 + 0.5 * grain), shorts);
-          float neck = mix(paint_cut.w - 0.06, paint_cut.w, smoothstep(0.02, 0.055, side));
-          float top = smoothstep(paint_cut.z, paint_cut.z + 0.003, tall) * (1.0 - smoothstep(neck, neck + 0.003, tall)) * (1.0 - smoothstep(0.091, 0.094, side));
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.13, 0.17) * (0.95 + 0.15 * grain), top);
+          bool loose = paint_cut.z < 1.0;
+          float shorts = smoothstep(paint_cut.x, paint_cut.x + 0.003, tall) * (1.0 - smoothstep(paint_cut.y, paint_cut.y + 0.003, tall)) * step(side, loose ? 0.5 : 0.142);
+          float hem = loose ? 0.0 : max(smoothstep(0.007, 0.0, abs(tall - paint_cut.x - 0.006)), smoothstep(0.010, 0.0, abs(tall - paint_cut.y + 0.009)));
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(loose ? vec3(0.13, 0.19, 0.23) : vec3(0.065, 0.095, 0.115), vec3(0.17, 0.22, 0.25), hem) * (loose ? 1.0 : 0.75 + 0.5 * grain), shorts);
+          // T-shirt. The arms hang down at rest, so the hands are beside the hips.
+          float low = side > 0.5 ? 0.696 : paint_cut.z;
+          float top = smoothstep(low, low + 0.003, tall) * (1.0 - smoothstep(paint_cut.w, paint_cut.w + 0.003, tall));
+          // The inside of a fold is fabric too, never skin.
+          if (loose && !gl_FrontFacing && tall > 0.48) top = 1.0;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.52, 0.55, 0.50), top);
           float shoe = 1.0 - smoothstep(0.062, 0.064, tall);
           vec3 leather = tall < 0.012 ? vec3(0.10, 0.12, 0.13) : tall > 0.054 ? vec3(0.35, 0.40, 0.42) : vec3(0.80);
           diffuseColor.rgb = mix(diffuseColor.rgb, leather, shoe);
           float mark = smoothstep(0.0, 1.0, clamp(paint_bias + vPaint * paint_gain, 0.0, 1.0));
           diffuseColor.rgb = mix(diffuseColor.rgb, paint_tint, paint_most * mark);`,
         )
+        // A fold in the fabric is lit like the rest of it.
+        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nif (loose && tall > 0.07) normal = normalize(vNormal);')
     }
     return material
   }

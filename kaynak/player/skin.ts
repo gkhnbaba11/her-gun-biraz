@@ -115,10 +115,14 @@ export class Skin {
   private readonly now: Float64Array
   private readonly spans: Uint8Array
   private readonly bones: Uint8Array
-  private readonly bind: Float32Array
+  private bind: Float32Array
   private readonly arm: Uint8Array
   /** The body at rest, standing. */
   readonly rest: Float32Array
+  /** The same without the loose clothes of `dress`. */
+  readonly bare: Float32Array
+  /** How much each point belongs to an arm or a hand, from 0 to 1. */
+  readonly arms: Float32Array
   private readonly real: Float64Array
   private readonly dual: Float64Array
 
@@ -196,6 +200,138 @@ export class Skin {
     this.indices = new Uint16Array(source.length)
     order.forEach((f, i) => this.indices.set(source.subarray(3 * f, 3 * f + 3), 3 * i))
     this.triangles = this.indices.map((i) => this.weld[i])
+    this.bare = this.rest.slice()
+    this.arms = new Float32Array(this.spans.length)
+    for (let i = 0, c = 0; i < this.spans.length; i++) {
+      for (let j = 0; j < this.spans[i]; j++, c++) if (/^(upper|fore|grip)/.test(this.joints[this.bones[c]].name)) this.arms[i] += this.bind[4 * c + 3]
+    }
+    if (h.rig.endsWith('-female')) this.dress(h.rig)
+  }
+
+  /**
+   * Loose clothes: under the fabric the shape of the body is smoothed away, and the surface moves outward.
+   * It changes the body at rest, so it bends along with every pose. The work is done once per rig.
+   */
+  private dress(name: string) {
+    let done = dressed.get(name)
+    if (!done) {
+      const { rest, triangles, spans, bones, joints } = this
+      const count = spans.length
+      const tall = 1.71
+      const cloth = new Float32Array(count)
+      const torso = new Float32Array(count)
+      for (let i = 0, c = 0; i < count; i++) {
+        let hand = 0, arm = 0
+        for (let j = 0; j < spans[i]; j++, c++) {
+          const joint = joints[bones[c]].name
+          const w = this.bind[4 * c + 3]
+          if (joint.startsWith('grip')) hand += w
+          if (/^(upper|fore)/.test(joint)) arm += w
+        }
+        const y = rest[3 * i + 1] / tall
+        cloth[i] = (hand + arm > 0.5 ? step(y, 0.692, 0.7) : step(y, 0.058, 0.066)) * (1 - step(y, 0.838, 0.846))
+        torso[i] = step(y, 0.4, 0.5) * (1 - step(y, 0.78, 0.84)) * (1 - Math.min(1, arm * 1.5))
+      }
+      const now = rest.slice()
+      const sum = new Float32Array(count * 3)
+      const share = new Float32Array(count)
+      const spread = () => {
+        sum.fill(0)
+        share.fill(0)
+        for (let t = 0; t < triangles.length; t += 3) {
+          const a = triangles[t], b = triangles[t + 1], d = triangles[t + 2]
+          for (let k = 0; k < 3; k++) {
+            const all = now[3 * a + k] + now[3 * b + k] + now[3 * d + k]
+            sum[3 * a + k] += all
+            sum[3 * b + k] += all
+            sum[3 * d + k] += all
+          }
+          share[a] += 3
+          share[b] += 3
+          share[d] += 3
+        }
+      }
+      const smooth = (passes: number, where: Float32Array) => { for (let pass = 0; pass < passes; pass++) {
+        spread()
+        for (let i = 0; i < count; i++) {
+          const much = where[i]
+          if (much) for (let k = 0; k < 3; k++) now[3 * i + k] += much * (sum[3 * i + k] / share[i] - now[3 * i + k])
+        }
+      } }
+      smooth(60, cloth)
+      // The shirt is a smooth tube: its radius around the spine, blurred over height and angle, hides every detail below.
+      const [rows, turns, from, to] = [80, 72, 0.44, 0.86]
+      const radius = new Float32Array(rows * turns)
+      const heavy = new Float32Array(rows * turns)
+      const middle = (y: number) => -0.012 * tall * step(y, 0.5, 0.7)
+      const place = (i: number) => {
+        const y = now[3 * i + 1] / tall
+        const x = now[3 * i], z = now[3 * i + 2] - middle(y)
+        return { y, r: Math.hypot(x, z), row: ((y - from) / (to - from)) * (rows - 1), turn: ((Math.atan2(x, z) / (2 * Math.PI) + 1) % 1) * turns }
+      }
+      for (let i = 0; i < count; i++) {
+        const { r, row, turn } = place(i)
+        if (this.arms[i] > 0.35 || row < 0 || row > rows - 1) continue
+        const at = Math.round(row) * turns + (Math.round(turn) % turns)
+        radius[at] += r
+        heavy[at]++
+      }
+      for (let k = 0; k < radius.length; k++) if (heavy[k]) { radius[k] /= heavy[k]; heavy[k] = 1 }
+      const blur = (reach: number, wide: number, next: (row: number, turn: number, d: number) => number) => {
+        const a = new Float32Array(radius.length), b = new Float32Array(radius.length)
+        for (let row = 0; row < rows; row++) for (let turn = 0; turn < turns; turn++) for (let d = -reach; d <= reach; d++) {
+          const k = next(row, turn, d)
+          if (k < 0) continue
+          const g = Math.exp(-(d * d) / (2 * wide * wide))
+          a[row * turns + turn] += g * heavy[k] * radius[k]
+          b[row * turns + turn] += g * heavy[k]
+        }
+        for (let k = 0; k < a.length; k++) { radius[k] = b[k] ? a[k] / b[k] : 0; heavy[k] = b[k] ? 1 : 0 }
+      }
+      for (let pass = 0; pass < 2; pass++) {
+        blur(16, 5, (row, turn, d) => row * turns + ((turn + d + turns) % turns))
+        blur(18, 6, (row, turn, d) => (row + d < 0 || row + d >= rows ? -1 : (row + d) * turns + turn))
+      }
+      const wrap = () => { for (let i = 0; i < count; i++) {
+        const { y, row, turn } = place(i)
+        const much = step(y, 0.482, 0.496) * (1 - step(y, 0.765, 0.815)) * (1 - step(this.arms[i], 0.02, 0.4))
+        if (!much) continue
+        const r0 = Math.floor(row), t0 = Math.floor(turn) % turns, t1 = (t0 + 1) % turns, u = row - r0, v = turn - Math.floor(turn)
+        const r = (1 - u) * ((1 - v) * radius[r0 * turns + t0] + v * radius[r0 * turns + t1]) + u * ((1 - v) * radius[(r0 + 1) * turns + t0] + v * radius[(r0 + 1) * turns + t1])
+        const angle = (turn / turns) * 2 * Math.PI
+        now[3 * i] += much * (r * Math.sin(angle) - now[3 * i])
+        now[3 * i + 2] += much * (r * Math.cos(angle) + middle(y) - now[3 * i + 2])
+      } }
+      // Straighten the triangles that were folded into the grooves of the body.
+      for (let round = 0; round < 6; round++) {
+        wrap()
+        smooth(12, torso)
+      }
+      wrap()
+      // Outward, along the smooth surface.
+      const out = new Float32Array(count * 3)
+      for (let t = 0; t < triangles.length; t += 3) {
+        const a = 3 * triangles[t], b = 3 * triangles[t + 1], d = 3 * triangles[t + 2]
+        const ux = now[b] - now[a], uy = now[b + 1] - now[a + 1], uz = now[b + 2] - now[a + 2]
+        const vx = now[d] - now[a], vy = now[d + 1] - now[a + 1], vz = now[d + 2] - now[a + 2]
+        const n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]
+        for (const q of [a, b, d]) for (let k = 0; k < 3; k++) out[q + k] += n[k]
+      }
+      const bind = this.bind.slice()
+      for (let i = 0, c = 0; i < count; i++) {
+        const length = Math.hypot(out[3 * i], out[3 * i + 1], out[3 * i + 2]) || 1
+        const y = rest[3 * i + 1] / tall
+        const waist = step(y, 0.52, 0.6) * (1 - step(y, 0.64, 0.72))
+        const loose = 0.013 + (0.012 + 0.016 * waist) * torso[i] + 0.012 * (1 - step(y, 0.1, 0.3))
+        const move = [0, 1, 2].map((k) => cloth[i] * (now[3 * i + k] + (loose * out[3 * i + k]) / length - rest[3 * i + k]))
+        for (let k = 0; k < 3; k++) now[3 * i + k] = rest[3 * i + k] + move[k]
+        for (let j = 0; j < spans[i]; j++, c++) for (let k = 0; k < 3; k++) bind[4 * c + k] += bind[4 * c + 3] * move[k]
+      }
+      done = { bind, rest: now }
+      dressed.set(name, done)
+    }
+    this.bind = done.bind
+    this.rest.set(done.rest)
   }
 
   /** Forms this clip can show besides "good". */
@@ -399,3 +535,9 @@ export class Skin {
 }
 
 const scratch = new Float64Array(12)
+const dressed = new Map<string, { bind: Float32Array; rest: Float32Array }>()
+
+function step(x: number, from: number, to: number) {
+  const t = Math.min(1, Math.max(0, (x - from) / (to - from)))
+  return t * t * (3 - 2 * t)
+}
