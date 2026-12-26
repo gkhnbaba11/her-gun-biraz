@@ -117,7 +117,8 @@ export class Skin {
   private readonly bones: Uint8Array
   private readonly bind: Float32Array
   private readonly arm: Uint8Array
-  private readonly rest: Float32Array
+  /** The body at rest, standing. */
+  readonly rest: Float32Array
   private readonly real: Float64Array
   private readonly dual: Float64Array
 
@@ -268,8 +269,24 @@ export class Skin {
         }
       }
     }
+    this.breathe()
     this.bend()
     this.shade()
+  }
+
+  /** From -1 to 1: lifts the chest a little, so that a still pose does not look frozen. */
+  breath = 0
+
+  private breathe() {
+    const i = this.joints.findIndex((j) => j.name === 'chest')
+    if (i < 0 || !this.breath) return
+    const k = 12 * i
+    const deep = 1 + 0.02 * this.breath
+    // About a point in the middle of the chest.
+    for (let r = 0; r < 12; r += 4) {
+      const z = this.now[k + r + 2]
+      this.now[k + r + 2] = z * deep
+    }
   }
 
   /** Where a hand holds its dumbbell. */
@@ -280,7 +297,12 @@ export class Skin {
   }
 
   private depthAt(mode: string, frame: number, weights: Weights) {
-    const value = (this.timings.get(mode) ?? this.depth)[frame]
+    const line = this.timings.get(mode) ?? this.depth
+    // Between two frames, so that motion stays smooth at any speed. The line starts over at the end.
+    const i = Math.floor(frame) % line.length
+    let next = line[(i + 1) % line.length]
+    if (line[i] - next > 0.5) next = 1
+    const value = line[i] + (frame - Math.floor(frame)) * (next - line[i])
     // Lift the bar clear of the head before it changes sides.
     const amount = weights[this.clip.header.overheadSwitch ?? ''] ?? 0
     if (amount <= 0 || amount >= 1) return value
@@ -318,7 +340,7 @@ export class Skin {
           dz += w * dual[b + 2]
           dw += w * dual[b + 3]
         }
-        const length = Math.hypot(rx, ry, rz, rw) || 1
+        const length = Math.sqrt(rx * rx + ry * ry + rz * rz + rw * rw) || 1
         qa.set(rx / length, ry / length, rz / length, rw / length)
         va.fromArray(rest, 3 * i).applyQuaternion(qa)
         qb.set(dx / length, dy / length, dz / length, dw / length).multiply(qa.conjugate())
@@ -346,23 +368,29 @@ export class Skin {
   private shade() {
     const { points: p, normals: n, triangles } = this
     n.fill(0)
+    // No arrays or objects in this loop: it runs 43,000 times per picture.
     for (let i = 0; i < triangles.length; i += 3) {
       const a = 3 * triangles[i]
       const b = 3 * triangles[i + 1]
       const c = 3 * triangles[i + 2]
-      const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2]
-      const vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2]
+      const ax = p[a], ay = p[a + 1], az = p[a + 2]
+      const ux = p[b] - ax, uy = p[b + 1] - ay, uz = p[b + 2] - az
+      const vx = p[c] - ax, vy = p[c + 1] - ay, vz = p[c + 2] - az
       const x = uy * vz - uz * vy
       const y = uz * vx - ux * vz
       const z = ux * vy - uy * vx
-      for (const k of [a, b, c]) {
-        n[k] += x
-        n[k + 1] += y
-        n[k + 2] += z
-      }
+      n[a] += x
+      n[a + 1] += y
+      n[a + 2] += z
+      n[b] += x
+      n[b + 1] += y
+      n[b + 2] += z
+      n[c] += x
+      n[c + 1] += y
+      n[c + 2] += z
     }
     for (let i = 0; i < n.length; i += 3) {
-      const length = Math.hypot(n[i], n[i + 1], n[i + 2]) || 1
+      const length = Math.sqrt(n[i] * n[i] + n[i + 1] * n[i + 1] + n[i + 2] * n[i + 2]) || 1
       n[i] /= length
       n[i + 1] /= length
       n[i + 2] /= length

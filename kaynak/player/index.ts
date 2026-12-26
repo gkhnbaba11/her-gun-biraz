@@ -63,6 +63,7 @@ export class ExercisePlayer {
     bias: { value: 0 },
     gain: { value: 0 },
     most: { value: 0 },
+    cut: { value: new THREE.Vector4() },
   }
   private readonly accent = new THREE.Color()
   private readonly skins = new Map<Sex, Promise<THREE.Texture>>()
@@ -80,6 +81,12 @@ export class ExercisePlayer {
   private muscle = 0
   private mistake: Mistake | null = null
   private wrong = false
+  private angle = 0
+  private swing = 0
+  private cost = 0
+  private skipped = false
+  /** Turn slowly from side to side, until the person turns the body. */
+  sway = true
   speed = 1
 
   constructor(
@@ -87,11 +94,11 @@ export class ExercisePlayer {
     private readonly options: PlayerOptions,
   ) {
     this.library = new Library(options.data.replace(/\/$/, ''))
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true })
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: Boolean((globalThis as any).__thumb) })
     this.renderer.setPixelRatio(Math.min(2, devicePixelRatio))
     this.setColors(options.accent ?? 0xff5a4e, options.background ?? null)
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0xb9c3cf, 1.5))
-    for (const [strength, ...at] of [[2.1, -2.5, 5, 3.5], [0.9, 2, 2, -3], [0.5, 1, 0, 2]]) {
+    this.scene.add(new THREE.HemisphereLight(0xffffff, 0xc9bfb2, 1.35))
+    for (const [strength, ...at] of [[2.3, -2.5, 5, 3.5], [1.5, 2.5, 2.5, -3], [0.45, 1.5, 0.5, 2]]) {
       const light = new THREE.DirectionalLight(0xffffff, strength)
       light.position.set(at[0], at[1], at[2])
       this.scene.add(light)
@@ -101,11 +108,16 @@ export class ExercisePlayer {
     this.controls.autoRotateSpeed = 1
     this.controls.addEventListener('start', () => {
       this.move = null
-      this.controls.autoRotate = false
+      this.sway = false
     })
     this.controls.addEventListener('change', () => this.wake())
     this.size = new ResizeObserver(() => this.resize())
     this.size.observe(canvas)
+    // Phones take the graphics away from a page in the background. Start again when it comes back.
+    canvas.addEventListener('webglcontextlost', (e) => e.preventDefault())
+    canvas.addEventListener('webglcontextrestored', () => this.restart())
+    document.addEventListener('visibilitychange', () => document.hidden || this.restart())
+    addEventListener('pageshow', () => this.restart())
     let down = [0, 0]
     canvas.addEventListener('pointerdown', (e) => (down = [e.clientX, e.clientY]))
     canvas.addEventListener('pointerup', (e) => {
@@ -149,12 +161,19 @@ export class ExercisePlayer {
     const group = new THREE.Group()
     const body = new THREE.BufferGeometry()
     const count = skin.weld.length
-    for (const [name, size] of [['position', 3], ['normal', 3], ['paint', 1]] as const) {
+    for (const [name, size] of [['position', 3], ['normal', 3], ['paint', 1], ['wear', 2]] as const) {
       body.setAttribute(name, new THREE.BufferAttribute(new Float32Array(count * size), size))
     }
+    // Clothes are drawn on the skin, by the height of each point on the standing body.
+    const wear = body.getAttribute('wear') as THREE.BufferAttribute
+    const tall = sex === 'female' ? 1.71 : 1.82
+    skin.weld.forEach((id, i) => wear.setXY(i, Math.abs(skin.rest[3 * id]) / tall, skin.rest[3 * id + 1] / tall))
     body.setAttribute('uv', new THREE.BufferAttribute(bones.array('uv', Uint16Array), 2, true))
     body.setIndex(new THREE.BufferAttribute(skin.indices, 1))
     const figure = new THREE.Mesh(body, this.skinMaterial(texture))
+    // Lower and upper edge of the shorts or tights, then of the top, as shares of the height.
+    if (sex === 'female') this.paint.cut.value.set(0.19, 0.592, 0.592, 0.835)
+    else this.paint.cut.value.set(0.386, 0.571, 2, 2)
     figure.frustumCulled = false
     group.add(figure)
 
@@ -192,12 +211,32 @@ export class ExercisePlayer {
     this.muscle = 0
     this.opacity = opacity.map((o) => 0.8 * o)
     this.home = this.view(clip.header.camera)
-    this.controls.autoRotate = !still()
+    this.sway = !still()
+    this.angle = this.swing = 0
     this.look(this.home)
     this.draw()
     this.repaint()
     this.wake()
     return true
+  }
+
+  private restart() {
+    cancelAnimationFrame(this.raf)
+    this.raf = 0
+    this.last = 0
+    this.wake()
+  }
+
+  /** Look at the body from further around, in degrees. */
+  turn(degrees: number) {
+    if (!this.loaded) return
+    this.sway = false
+    const target = this.controls.target.clone()
+    const from = this.camera.position.clone().sub(target)
+    const distance = from.length()
+    from.applyAxisAngle(up, THREE.MathUtils.degToRad(degrees)).normalize()
+    this.go({ target, from, distance })
+    this.wake()
   }
 
   play() {
@@ -241,6 +280,8 @@ export class ExercisePlayer {
       this.change = null
     }
     if (place) {
+      this.angle = 0
+      this.swing = 0
       const guide = mistake && this.loaded.skin.clip.header.guides?.[mistake.id]
       const view = guide ? this.view(guide) : this.home
       if (view) this.go(view)
@@ -298,20 +339,31 @@ export class ExercisePlayer {
   }
 
   private skinMaterial(map: THREE.Texture) {
-    const material = new THREE.MeshStandardMaterial({ map, color: 0xcad5e1, roughness: 0.6, side: THREE.DoubleSide })
+    const material = new THREE.MeshStandardMaterial({ map, color: 0xf0dccf, roughness: 0.72, side: THREE.DoubleSide })
     material.onBeforeCompile = (shader) => {
       for (const [name, uniform] of Object.entries(this.paint)) shader.uniforms['paint_' + name] = uniform
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float paint;\nvarying float vPaint;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPaint = paint;')
+        .replace('#include <common>', '#include <common>\nattribute float paint;\nattribute vec2 wear;\nvarying float vPaint;\nvarying vec2 vWear;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPaint = paint;\nvWear = wear;')
       shader.fragmentShader = shader.fragmentShader
         .replace(
           '#include <common>',
-          '#include <common>\nvarying float vPaint;\nuniform vec3 paint_tint;\nuniform float paint_bias, paint_gain, paint_most;',
+          '#include <common>\nvarying float vPaint;\nvarying vec2 vWear;\nuniform vec4 paint_cut;\nuniform vec3 paint_tint;\nuniform float paint_bias, paint_gain, paint_most;',
         )
         .replace(
           '#include <map_fragment>',
           `#include <map_fragment>
+          float grain = dot(diffuseColor.rgb, vec3(0.33));
+          float side = vWear.x, tall = vWear.y;
+          float shorts = smoothstep(paint_cut.x, paint_cut.x + 0.003, tall) * (1.0 - smoothstep(paint_cut.y, paint_cut.y + 0.003, tall)) * step(side, paint_cut.z < 1.0 ? 0.122 : 0.142);
+          float hem = max(smoothstep(0.007, 0.0, abs(tall - paint_cut.x - 0.006)), smoothstep(0.010, 0.0, abs(tall - paint_cut.y + 0.009)));
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.065, 0.095, 0.115), vec3(0.17, 0.22, 0.25), hem) * (0.75 + 0.5 * grain), shorts);
+          float neck = mix(paint_cut.w - 0.06, paint_cut.w, smoothstep(0.02, 0.055, side));
+          float top = smoothstep(paint_cut.z, paint_cut.z + 0.003, tall) * (1.0 - smoothstep(neck, neck + 0.003, tall)) * (1.0 - smoothstep(0.091, 0.094, side));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.13, 0.17) * (0.95 + 0.15 * grain), top);
+          float shoe = 1.0 - smoothstep(0.062, 0.064, tall);
+          vec3 leather = tall < 0.012 ? vec3(0.10, 0.12, 0.13) : tall > 0.054 ? vec3(0.35, 0.40, 0.42) : vec3(0.80);
+          diffuseColor.rgb = mix(diffuseColor.rgb, leather, shoe);
           float mark = smoothstep(0.0, 1.0, clamp(paint_bias + vPaint * paint_gain, 0.0, 1.0));
           diffuseColor.rgb = mix(diffuseColor.rgb, paint_tint, paint_most * mark);`,
         )
@@ -345,7 +397,8 @@ export class ExercisePlayer {
   private draw() {
     if (!this.loaded) return
     const { skin, body, props, parts, rigid } = this.loaded
-    skin.pose(this.frame, this.weights)
+    skin.breath = Math.sin(this.swing * 1.7)
+    skin.pose(this.clock, this.weights)
     const position = body.getAttribute('position').array as Float32Array
     const normal = body.getAttribute('normal').array as Float32Array
     for (let i = 0; i < skin.weld.length; i++) {
@@ -372,11 +425,13 @@ export class ExercisePlayer {
 
   private tick(time: number) {
     this.raf = 0
+    if (this.renderer.getContext().isContextLost()) return
     // A tab in the background must not jump ahead when it comes back.
     const dt = Math.min(1 / 12, this.last ? (time - this.last) / 1000 : 0)
     this.last = time
     let stale = false
     if (this.loaded) {
+      if (this.running) this.swing += dt
       if (this.change) {
         const change = this.change
         change.time += dt
@@ -401,13 +456,23 @@ export class ExercisePlayer {
         if (t === 1) this.move = null
       }
       if (this.running) {
-        const before = this.frame
         const rush = this.loaded.skin.rushes ? (this.weights.tempo ?? 0) : 0
         this.clock = (this.clock + dt * this.fps * this.speed * (1 + rush)) % this.frames
-        stale ||= before !== this.frame
+        stale = true
       }
-      if (stale) this.draw()
-      if (this.running && !this.mistake && !this.move) this.controls.update(dt)
+      // A slow phone moves the body in every second picture instead of falling behind.
+      this.skipped = stale && this.cost > 13 && !this.skipped
+      if (stale && !this.skipped) {
+        const start = performance.now()
+        this.draw()
+        this.cost += (performance.now() - start - this.cost) / 20
+      }
+      if (this.running && this.sway && !this.mistake && !this.move) {
+        const angle = 0.42 * Math.sin(this.swing * 0.35)
+        this.camera.position.sub(this.controls.target).applyAxisAngle(up, angle - this.angle).add(this.controls.target)
+        this.camera.lookAt(this.controls.target)
+        this.angle = angle
+      }
     }
     this.renderer.render(this.scene, this.camera)
     if (this.loaded && (this.running || this.change || this.move)) this.wake()
